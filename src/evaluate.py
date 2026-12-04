@@ -144,9 +144,62 @@ def plot_history(runs, fig_dir: Path):
     plt.close(fig)
 
 
+def clean_test(runs, res_dir: Path, splits_csv: Path, cutoffs=(4, 8)):
+    """Sızıntı analizi: train/val'de neredeyse aynısı (phash Hamming <= k) olan test görüntüleri çıkarılınca
+    metrikler ne kadar düşüyor? Yeniden eğitim gerektirmez; kaydedilmiş test logit'leri kullanılır.
+    Test sırası = splits.csv'deki test satırlarının sırası (cache_images aynı sırayla yazar)."""
+    from src.prepare_data import min_hamming
+    from src.train import metrics
+
+    df = pd.read_csv(splits_csv, dtype={"phash": str})
+    te, tr = df[df.split == "test"], df[df.split != "test"]
+    dist = min_hamming(te["phash"].tolist(), tr["phash"].tolist())
+    y_csv = te["label"].to_numpy()
+    subsets = [("tüm test", np.ones(len(te), bool))] + [(f"temiz (Hamming > {k})", dist > k) for k in cutoffs]
+
+    rows = []
+    for m in MODELS:
+        for r in runs.get(m, []):
+            f = res_dir / f"{m}_seed{r['seed']}_test_logits.pt"
+            if not f.exists():
+                continue
+            d = torch.load(f)
+            assert len(d["y"]) == len(te) and (d["y"].numpy() == y_csv).all(), \
+                f"{f.name}: test sırası splits.csv ile uyuşmuyor"
+            thr = tuple(r["val_tuned_thresholds"])
+            for name, mask in subsets:
+                tm = torch.from_numpy(mask)
+                mt = metrics(d["logits"][tm], d["y"][tm], thr)
+                rows.append({"model": NAMES[m], "seed": r["seed"], "alt küme": name, "n": int(mask.sum()),
+                             "acc": mt["acc"], "macro_f1": mt["macro_f1"], "rec_yangin": mt["recall"]["yangin"],
+                             "fire_recall": mt["fire"]["recall"], "smoke_recall": mt["smoke"]["recall"]})
+    if not rows:
+        return
+    per_seed = pd.DataFrame(rows)
+    per_seed.to_csv(res_dir / "clean_test_per_seed.csv", index=False)
+
+    lines = ["Doğrulama eşikleriyle; seed ortalaması ± std. 'Temiz' = train/val'de phash Hamming uzaklığı ≤ k "
+             "olan benzeri bulunmayan test görüntüleri.", "",
+             "| Model | Test alt kümesi | n | Doğruluk | Makro-F1 | Yangın duyarlılığı | Duman duyarlılığı |",
+             "|---|---|---|---|---|---|---|"]
+    for name, _ in subsets:
+        for m in MODELS:
+            g = per_seed[(per_seed["model"] == NAMES.get(m)) & (per_seed["alt küme"] == name)]
+            if g.empty:
+                continue
+            pm = lambda k: f"{g[k].mean():.3f} ± {g[k].std(ddof=0):.3f}"
+            lines.append(f"| {NAMES[m]} | {name} | {g['n'].iloc[0]} | {pm('acc')} | {pm('macro_f1')} | "
+                         f"{pm('fire_recall')} | {pm('smoke_recall')} |")
+    counts = {f"<= {k}": int((dist <= k).sum()) for k in (2, 4, 6, 8, 10)}
+    lines += ["", f"Test görüntülerinin train/val'e en yakın Hamming uzaklığı (n={len(te)}): {counts}"]
+    (res_dir / "clean_test.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default="results")
+    ap.add_argument("--splits", default="data/splits.csv")
     args = ap.parse_args()
     res_dir = Path(args.results)
     fig_dir = res_dir / "figures"
@@ -159,6 +212,13 @@ def main():
     plot_curves(res_dir, runs, fig_dir)
     plot_history(runs, fig_dir)
     print("grafikler:", fig_dir)
+    if Path(args.splits).exists():
+        try:  # yan analiz: hata verirse ana çıktılar yine de üretilmiş olsun
+            clean_test(runs, res_dir, Path(args.splits))
+        except Exception as e:
+            print("temiz test analizi başarısız:", repr(e))
+    else:
+        print(f"{args.splits} yok: temiz test analizi atlandı")
 
 
 if __name__ == "__main__":
