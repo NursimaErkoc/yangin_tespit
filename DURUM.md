@@ -1,6 +1,6 @@
 # Proje Durumu
 
-*Son güncelleme: 2026-11-09*
+*Son güncelleme: 2026-12-02*
 
 **Proje:** D-Fire üzerinde 4 sınıflı (yok / yangın / duman / ikisi) görüntü sınıflandırma. AI For Mankind bağımsız duman testi için kullanılacak.
 **Kararlar:** FLAME ve Corsican projeden çıkarıldı. Görev sınıflandırma; YOLO isteğe bağlı ve en sonda.
@@ -14,8 +14,8 @@
 | 2b | Veri analizi (EDA, grafikler) — Faz 1 şartı | ✅ Bitti (`results/eda/`) |
 | 2c | Faz 1 raporu ve sunumu | ✅ Hazır (`rapor/`) |
 | 3 | Klasik ML baseline (HSV+LBP, SVM/RF) | ✅ Bitti |
-| 4 | Derin öğrenme eğitimi (CNN, ResNet50, MobileNetV3) | 🟡 Kod hazır, tam eğitim yapılmadı |
-| 5 | Değerlendirme (eşik, Grad-CAM, AI For Mankind testi) | ⬜ Başlamadı |
+| 4 | Derin öğrenme eğitimi (CNN, ResNet50, MobileNetV3) | 🟡 Kod hazır (AMP eklendi), Colab not defteri hazır, eğitim bekliyor |
+| 5 | Değerlendirme (eşik, Grad-CAM, AI For Mankind testi) | 🟡 Betikler yazıldı (`evaluate`, `gradcam`, `eval_afm`), sonuç bekliyor |
 | 6 | Rapor güncellemesi (md/pdf/docx) | ⬜ Başlamadı |
 
 ## Sonuçlar
@@ -48,12 +48,14 @@
 ## Dengesizlik kararı (2026-11-09)
 Eğitim çok etiketli yapıldı (yangın var/yok + duman var/yok, 4 sınıf türetilir). Dış veri (FLAME yangın görüntüleri) yalnızca ilk eğitimde yangın duyarlılığı zayıf çıkarsa, sadece eğitime eklenip ablation olarak raporlanacak. Kod 60 görüntülük alt kümeyle hata vermediği doğrulandı; gerçek eğitim henüz yapılmadı.
 
-## Sıradaki adımlar
-1. `python -m src.cache_images` ile 224px önbellek üret (`data/cache224`).
-2. Colab not defterini yaz; projeyi ve önbelleği Google Drive'a yükle.
-3. Colab'de 3 model × 3 seed eğit, `results/` altındaki JSON'ları repoya ekle.
-4. Değerlendirme: eşik seçimi, Grad-CAM, hata analizi, AI For Mankind bağımsız test, çıkarım süresi.
-5. Raporu yeni veri/sonuçlara göre güncelle.
+## Sıradaki adımlar (2026-12-02 planı)
+Eğitim Colab'da (T4) yapılacak: `notebooks/colab_egitim.ipynb`. (Yerel RTX 5070'te Akıllı Uygulama Denetimi PyTorch DLL'lerini engelliyor.)
+1. D-Fire zip'ini Drive'a `MyDrive/yangin_tespit/D-Fire.zip` olarak yükle (AFM'yi not defteri indirir).
+2. `python -m src.prepare_data --dfire_dir data/D-Fire` (göreli yollar + neredeyse-aynı kare ölçümü), `python -m src.cache_images`.
+3. Klasik baseline'ı yeni makinede tekrar çalıştırıp eski sonuçla karşılaştır (tekrarlanabilirlik).
+4. Colab not defteri (veya yerelde `run_all.ps1`) → 3 model × 3 seed + `src.evaluate` + `src.gradcam` + `src.eval_afm`.
+5. Yangın duyarlılığı zayıfsa FLAME ablation (koşullu); zamana göre YOLOv8n (isteğe bağlı).
+6. Rapor ve sunumu (Faz 2) sonuçlarla güncelle.
 
 ## Bilinen sınırlılıklar ve notlar
 - "Yangın" sınıfı küçük (test 200, val 105); metrikleri oynak olabilir, makro-F1 ve sınıf başı duyarlılık esas alınacak.

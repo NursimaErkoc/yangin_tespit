@@ -10,9 +10,11 @@ Kullanım:
     python -m src.prepare_data --dfire_dir data/D-Fire --out data/splits.csv
 """
 import argparse
+import os
 from pathlib import Path
 
 import imagehash
+import numpy as np
 import pandas as pd
 from PIL import Image
 from sklearn.model_selection import train_test_split
@@ -43,8 +45,28 @@ def collect(dfire_dir: Path, part: str) -> pd.DataFrame:
         if img.suffix.lower() not in IMG_EXT:
             continue
         lbl = dfire_dir / part / "labels" / (img.stem + ".txt")
-        rows.append({"path": str(img), "label": label_from_file(lbl), "orig_split": part})
+        # Proje köküne göre göreli yol: splits.csv başka bilgisayarda da çalışsın.
+        rel = os.path.relpath(img, Path.cwd()).replace("\\", "/")
+        rows.append({"path": rel, "label": label_from_file(lbl), "orig_split": part})
     return pd.DataFrame(rows)
+
+
+def hash_bits(hashes) -> np.ndarray:
+    """16 haneli hex phash dizilerini (N, 64) bool matrisine çevirir."""
+    as_int = np.array([int(h, 16) for h in hashes], dtype=np.uint64)
+    return ((as_int[:, None] >> np.arange(64, dtype=np.uint64)) & np.uint64(1)).astype(bool)
+
+
+def min_hamming(query, ref, chunk=512) -> np.ndarray:
+    """Her query hash'i için ref içindeki en küçük Hamming uzaklığı."""
+    q, r = hash_bits(query).astype(np.uint8), hash_bits(ref).astype(np.uint8)
+    out = np.empty(len(q), dtype=np.int16)
+    for i in range(0, len(q), chunk):
+        qi = q[i:i + chunk]
+        # uzaklık = farklı bit sayısı = |q| + |r| - 2 q·r
+        d = qi.sum(1, keepdims=True) + r.sum(1)[None, :] - 2 * (qi.astype(np.int32) @ r.T.astype(np.int32))
+        out[i:i + chunk] = d.min(1)
+    return out
 
 
 def add_hash(df: pd.DataFrame) -> pd.DataFrame:
@@ -63,6 +85,8 @@ def main():
     ap.add_argument("--out", default="data/splits.csv")
     ap.add_argument("--val_frac", type=float, default=0.15)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--near_dup", type=int, default=0,
+                    help="test'e Hamming uzaklığı <= bu değer olan train görüntülerini ele (0 = kapalı)")
     args = ap.parse_args()
 
     root = Path(args.dfire_dir)
@@ -74,6 +98,17 @@ def main():
     df["is_test"] = df["orig_split"] == "test"
     df = df.sort_values("is_test", ascending=False).drop_duplicates("phash", keep="first")
     df = df.drop(columns="is_test").reset_index(drop=True)
+
+    # Neredeyse aynı kareler: train görüntüsünün test'e Hamming uzaklığı.
+    is_tr = df["orig_split"] == "train"
+    dist = min_hamming(df.loc[is_tr, "phash"].tolist(), df.loc[~is_tr, "phash"].tolist())
+    df.loc[is_tr, "min_ham_to_test"] = dist
+    near = {f"<= {k}": int((dist <= k).sum()) for k in (2, 4, 6, 8, 10)}
+    print("test'e neredeyse aynı train görüntüsü sayısı:", near)
+    if args.near_dup:
+        drop = df.index[is_tr][dist <= args.near_dup]
+        print(f"--near_dup {args.near_dup}: {len(drop)} train görüntüsü elendi")
+        df = df.drop(index=drop).reset_index(drop=True)
 
     train = df[df["orig_split"] == "train"]
     tr, va = train_test_split(train, test_size=args.val_frac, stratify=train["label"],

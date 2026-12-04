@@ -23,6 +23,12 @@ from src.models import build_model
 
 CLASSES = ["yok", "yangin", "duman", "ikisi"]
 MEAN, STD = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
+AMP = True  # CUDA'da karma hassasiyet (--no_amp ile kapatılır)
+
+
+def amp_dtype():
+    """Ampere+ (Colab A100/L4, RTX 30xx+) bfloat16; T4 gibi eski GPU'lar float16."""
+    return torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
 
 
 def to_multilabel(y):
@@ -68,7 +74,10 @@ def predict(model, loader, device):
     model.eval()
     logits, ys = [], []
     for x, y in loader:
-        logits.append(model(x.to(device)).float().cpu())
+        with torch.autocast(device_type="cuda", dtype=amp_dtype() if device == "cuda" else None,
+                            enabled=AMP and device == "cuda"):
+            out = model(x.to(device, non_blocking=True))
+        logits.append(out.float().cpu())
         ys.append(y)
     return torch.cat(logits), torch.cat(ys)
 
@@ -119,7 +128,8 @@ def main():
     ap.add_argument("--epochs", type=int, default=20)
     ap.add_argument("--batch_size", type=int, default=64)
     ap.add_argument("--lr", type=float, default=3e-4)
-    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--no_amp", action="store_true", help="karma hassasiyeti kapat (fp32)")
     ap.add_argument("--subset", type=int, default=0)
     ap.add_argument("--no_pretrained", action="store_true")
     ap.add_argument("--out", default="results")
@@ -127,6 +137,8 @@ def main():
     ap.add_argument("--resume", action="store_true")
     args = ap.parse_args()
 
+    global AMP
+    AMP = not args.no_amp
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
@@ -152,6 +164,12 @@ def main():
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
 
+    use_amp = AMP and device == "cuda"
+    dtype = amp_dtype() if use_amp else None
+    # float16'da gradyan taşmasını önlemek için ölçekleyici; bfloat16/fp32'de etkisiz
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp and dtype == torch.float16)
+    print(f"cihaz={device} amp={use_amp} dtype={dtype}")
+
     start, best, history = 0, -1.0, []
     if args.resume and ckpt.exists():
         st = torch.load(ckpt, map_location=device)
@@ -165,11 +183,14 @@ def main():
         model.train()
         t0, tot = time.time(), 0.0
         for x, y in dl["train"]:
-            x, t = x.to(device), to_multilabel(y).to(device)
+            x, t = x.to(device, non_blocking=True), to_multilabel(y).to(device)
             opt.zero_grad()
-            loss = loss_fn(model(x), t)
-            loss.backward()
-            opt.step()
+            with torch.autocast(device_type="cuda", dtype=dtype, enabled=use_amp):
+                out = model(x)
+            loss = loss_fn(out.float(), t)
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
             tot += loss.item() * len(y)
         sched.step()
         vm = metrics(*predict(model, dl["val"], device))
@@ -206,7 +227,8 @@ def main():
             torch.cuda.synchronize()
     res["ms_per_image"] = (time.time() - t) / 30 * 1000
 
-    torch.save({"logits": logits, "y": y}, Path(args.out) / f"{name}_test_logits.pt")
+    torch.save({"logits": logits, "y": y, "val_logits": val_logits, "val_y": val_y},
+               Path(args.out) / f"{name}_test_logits.pt")
     Path(args.out, f"{name}.json").write_text(json.dumps(res, indent=2, ensure_ascii=False))
     print(json.dumps({k: res[k] for k in ("model", "seed", "params", "ms_per_image")}),
           "test acc", round(res["test"]["acc"], 4), "macro_f1", round(res["test"]["macro_f1"], 4),

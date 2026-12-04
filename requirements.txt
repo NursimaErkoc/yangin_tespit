@@ -7,9 +7,8 @@ scikit-image
 opencv-python
 imagehash
 Pillow
-matplotlib
 pyyaml
 tqdm
 joblib
-matplotlib
 gdown
+matplotlib

@@ -102,6 +102,15 @@ DURUM.md                  Güncel ilerleme
 
 ## 9. Çalıştırma
 
+### Colab (derin model eğitimi için önerilen)
+
+1. D-Fire zip'ini Google Drive'da `MyDrive/yangin_tespit/D-Fire.zip` olarak yükleyin.
+2. [notebooks/colab_egitim.ipynb](notebooks/colab_egitim.ipynb) dosyasını Colab'de açın (GitHub'dan: *Dosya → Not defteri aç → GitHub*), T4 GPU seçin, hücreleri sırayla çalıştırın.
+3. Önbellek, checkpoint'ler ve sonuçlar Drive'da tutulur; oturum kesilirse hücreleri yeniden çalıştırmak kaldığı yerden devam ettirir.
+4. Son hücre `results/` klasörünü zip olarak indirir; repodaki `results/` içine açıp commit edin.
+
+### Yerel
+
 ```
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
@@ -117,7 +126,7 @@ Sürüm 1.0 (744 görüntü, Pascal VOC) kullanılıyor.
 
 ```
 mkdir data\AFM_v1
-.venv\Scripts\gdown 1sEB77bfp2yMkgsSW9703vwDHol_cK6D5 -O data\AFM_v1fm_v1.zip
+.venv\Scripts\gdown 1sEB77bfp2yMkgsSW9703vwDHol_cK6D5 -O data\AFM_v1\afm_v1.zip
 .venv\Scripts\python -c "import zipfile; zipfile.ZipFile('data/AFM_v1/afm_v1.zip').extractall('data/AFM_v1/extracted')"
 .venv\Scripts\python -m src.eda_afm
 ```
