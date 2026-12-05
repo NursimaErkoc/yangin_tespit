@@ -2,25 +2,74 @@
 
 *Son güncelleme: 2026-12-05*
 
-**Proje:** D-Fire üzerinde 4 sınıflı (yok / yangın / duman / ikisi) görüntü sınıflandırma. AI For Mankind bağımsız duman testi için kullanılacak.
+> **Yeni oturum için:** Önce bu dosyayı oku. Sıradaki iş **"Yapılacaklar"** listesindeki işaretlenmemiş ilk maddedir; maddeler sırayla yapılacak. Bir madde bitince işaretle ve altına kısa sonuç yaz. Kullanıcıyla Türkçe konuşulur.
+
+**Proje:** D-Fire üzerinde 4 sınıflı (yok / yangın / duman / ikisi) görüntü sınıflandırma; bağımsız duman testi AI For Mankind (AFM). Ders: Uygulamalı Yapay Zeka. Hocanın rapor şablonu yok; teslim tarihi bilinmiyor (sorulacak).
 **Kararlar:** FLAME ve Corsican projeden çıkarıldı. Görev sınıflandırma; YOLO isteğe bağlı ve en sonda.
+**Repo:** https://github.com/NursimaErkoc/yangin_tespit (`main`). Eğitim Colab T4'te yapılıyor (`notebooks/colab_egitim.ipynb`).
 
 ## Aşamalar
 
 | # | Aşama | Durum |
 |---|---|---|
-| 1 | Repo iskeleti | ✅ Bitti |
-| 2 | Veri hazırlama (D-Fire etiket, dedup, bölme) | ✅ Bitti |
-| 2b | Veri analizi (EDA, grafikler) — Faz 1 şartı | ✅ Bitti (`results/eda/`) |
-| 2c | Faz 1 raporu ve sunumu | ✅ Hazır (`rapor/`) |
-| 3 | Klasik ML baseline (HSV+LBP, SVM/RF) | ✅ Bitti |
-| 4 | Derin öğrenme eğitimi (CNN, ResNet50, MobileNetV3) | ✅ Bitti (3 model × 3 seed, Colab) |
-| 5 | Değerlendirme (eşik, Grad-CAM, AI For Mankind testi) | ✅ Bitti (`results/`) |
-| 6 | Faz 2 raporu ve sunumu | 🟡 Taslak hazır (`rapor/Faz2_*`), öğrenci kontrolü bekliyor |
+| 1–3 | Repo, veri hazırlama, EDA, Faz 1 raporu/sunumu, klasik ML | ✅ |
+| 4 | Derin öğrenme (CNN, ResNet50, MobileNetV3; 3 seed) | ✅ |
+| 5 | Değerlendirme (eşik, Grad-CAM, temiz test, AFM testi) | ✅ (`results/`) |
+| 6 | Faz 2 raporu ve sunumu | 🟡 Taslak (`rapor/Faz2_*`); aşağıdaki eksikler giderilecek |
+
+## Yapılacaklar (2026-12-05 detaylı analizinden)
+
+### 1. Rapor/sunum düzeltmeleri — yeniden eğitim yok
+Kaynak: `rapor/make_faz2.py` (tablolar `results/`'tan okunur, metindeki sayılar elle yazılı).
+- [x] "Test bölmesi korunmuş" ifadesi yanıltıcı: yinelenen eleme testten de 482 görüntü çıkardı (4306 → 3824); orijinal D-Fire testiyle birebir kıyaslanamaz.
+- [x] "Birebir aynı" → "aynı algısal özet (phash)"; dosyaların birebir aynı olduğu doğrulanmadı.
+- [x] Benzer kare sızıntısının boyutunu yaz: testin 1447/3824'ünün (%38) Hamming ≤ 4 train/val komşusu var (≤ 8: 1834). Güçlü modeller temiz testte ~2–3 makro-F1 puanı kaybediyor. Sahne bazlı bölme yok. Faz 1'deki "sızıntısız" ifadesi abartılı.
+- [x] MobileNetV3 ≈ ResNet50 yalnızca D-Fire'da net. AFM duyarlılığı, eşik 0,5: MNv3 .617±.041, ResNet .762±.077; doğrulama eşiği: .774 / .782 (MNv3 eşikleri .39/.15/.10 çok düşük; tohum bazında ver). Özet, slayt ve model önerisindeki "0,96 → 0,78" ifadesini buna göre düzelt.
+- [x] Grad-CAM yorumunu yumuşat: olasılığı ≈ 0 olan sınıfın haritası normalize edilince yine kırmızı bölge gösterir.
+- [x] Doğrulama kümesi eğitimden rastgele ayrıldı, benzer kare içerebilir → sınırlılık.
+- [x] 320–384 px deneyi Faz 1'de yazılmıştı, yapılmadı → açıkça belirt.
+- [x] FLAME kararının gerekçesini yaz (yangın var/yok ≈ .95, ama yalnız yangın sınıfı .72–.75).
+- [x] Literatür karşılaştırması (kısa tartışma + tablo; Faz 1 planında vardı).
+- [x] OOD / dağılım kayması kaynakları ekle: Hendrycks & Gimpel, ICLR 2017 (arXiv 1610.02136); Muksimova & Umirzakova, Sensors 2026, 26(19):6020 (PMC13667166; sonuç tablosu doğrulanmadı). Kaynak [10]–[12] de doğrulanacak.
+- [x] "Erken tespit" ve "drone/uç cihaz" iddialarını yumuşat (alarm süresi ölçülmedi, süre yalnızca T4'te). Yanlış alarm oranının sahadaki anlamını tartış (MNv3 dumansız-alevsiz görüntülerde ≈ %3,6).
+- [ ] Veri kaynağını doğru yaz: Colab'da D-Fire.zip mi Kaggle kopyası (`sayedgamal99/smoke-fire-detection-yolo`) mı kullanıldı? **Kullanıcıya sor.**
+
+**Sonuç (2026-12-05):** Veri kaynağı maddesi dışındakiler `make_faz2.py`'a işlendi; docx/pptx/pdf yeniden üretildi (10 sayfa, 11 slayt). Hendrycks & Gimpel [13] eklendi. Muksimova & Umirzakova **eklenmedi** (PMC bot kontrolü, doğrulanamadı). [10]–[11] arama sonuçlarıyla doğrulandı; [12]'nin yalnızca sayfa numaraları (618–626) teyit edilemedi.
+
+### 2. OOD AUC ve yanlış alarm — yeniden eğitim yok
+Hocanın Faz 1'de işaret ettiği "OOD AUD/AUC" büyük ihtimalle bağımsız testte AUC (kesin değil).
+- [x] AFM yalnızca pozitif içeriyor → dumansız negatif bul. Aday: HPWREN FIgLib tutuşma öncesi kareleri (**erişim ve kullanım koşulları henüz kontrol edilmedi**).
+- [x] `src/eval_afm.py` görüntü başına olasılıkları kaydetsin; AUC, precision, yanlış alarm oranı hesaplasın.
+- [x] Rapor ve sunuma ekle.
+
+**Sonuç (2026-12-05):** 150 FIgLib dizisinden 750 tutuşma öncesi kare (`python -m src.fetch_figlib_neg`), ağırlıklar yerel `checkpoints/` içinde; `python -m src.eval_afm --neg_dir data/figlib_neg/images --out results/afm_neg_eval.json`. **`--out` vermezsen Colab'dan gelen `results/afm_eval.json` ezilir.** `afm_neg_eval.json` içindeki `daytime` anahtarı ayrıca elle hesaplandı. Duman AUC: CNN .50, MNv3 .78, ResNet50 .86 (yalnız gündüz .46/.77/.86). Yanlış alarm (0,5 / val): CNN .55/.68, MNv3 .21/.39, ResNet .14/.18. Rapor (Tablo 9) ve sunuma eklendi.
+
+### 3. Hata analizi — yeniden eğitim yok
+**Başlamadan:** D-Fire görüntüleri yerelde yok (`data/D-Fire/` gerekli, ~3 GB). AFM kutu boyutu analizi D-Fire olmadan başlayabilir (`results/afm_probs.csv` + AFM XML). Kullanıcıya hâlâ sorulacak: Colab'da veri kaynağı D-Fire.zip miydi, Kaggle kopyası mı?
+
+- [ ] AFM kaçırmalarını duman kutusu boyutuna göre ayır (AFM XML etiketleri); mümkünse kamera/sekans bazında.
+- [ ] D-Fire test duyarlılığını yangın/duman kutusu boyutuna göre ayır.
+- [ ] D-Fire train ile AFM arasında phash benzerlik taraması (bağımsızlık kontrolü).
+- [ ] İsteğe bağlı: küçük bir örneklemde etiket gürültüsü kontrolü.
+
+### 4. İstatistik — yeniden eğitim yok
+- [ ] Bootstrap güven aralıkları (yalnız yangın sınıfı n=200); std şu an ddof=0.
+
+### 5. Ek deneyler — yeniden eğitim gerekir (zaman kalırsa)
+**Uyarı:** `train.py` çalıştırırken ayrı `--out` ve `--ckpt_dir` ver; yoksa mevcut sonuç ve ağırlıkların üzerine yazar. ~100 sn/epoch ≈ 35 dk/koşu.
+- [ ] MobileNetV3 384 px.
+- [ ] Ön eğitimsiz ResNet50 veya MobileNetV3 (`--no_pretrained`) ablation.
+- [ ] İsteğe bağlı: Temel CNN'i daha uzun eğit (en iyi epoch 18–19/20); güçlü augmentation; YOLO.
+
+### 6. Teslim ve repo
+- [ ] Teslim tarihi ve yapay zekâ kullanım beyanı gerekip gerekmediği.
+- [ ] `requirements.txt` sürümlerini sabitle.
+- [ ] `makaleler/` içindeki yayıncı PDF'leri GitHub'da (repo herkese açıksa telif sorunu; görünürlük kontrol edilmedi). Eski `yangin_tespiti_on_rapor.*` duruyor. Silmeden önce kullanıcıya sor.
+- [ ] Değişiklikleri GitHub'a gönder (kullanıcı isteyince).
 
 ## Sonuçlar
 
-**Veri (yinelenenler elendikten sonra, 16.619 görüntü)**
+**Veri (21.527'den 4.908'i, %23, aynı phash nedeniyle elendi; 16.619 görüntü)**
 
 | Bölme | yok | yangın | duman | ikisi |
 |---|---|---|---|---|
@@ -28,51 +77,24 @@
 | val | 780 | 105 | 520 | 515 |
 | test | 1.699 | 200 | 1.059 | 866 |
 
-21.527 görüntüden 4.908'i (%23) birebir aynı hash nedeniyle elendi.
+**Test (n=3824; derin modeller: doğrulama eşiği, 3 seed ort.)**
 
-**Klasik ML (test seti)**
+| Model | Doğruluk | Makro-F1 | Yalnız yangın duyarlılığı | Duman AUC | AFM duman duyarlılığı (eşik 0,5 / val) |
+|---|---|---|---|---|---|
+| SVM (RBF) | .752 | .707 | .78 | – | – |
+| Random Forest | .809 | .779 | .63 | – | – |
+| Temel CNN | .798 | .690 (0,5 eşikte .716) | .23 | .919 | .577 / .723 |
+| MobileNetV3-L | .932 | .892 | .72 | .987 | .617 / .774 |
+| ResNet50 | .933 | .893 | .75 | .988 | .762 / .782 |
 
-| Model | Doğruluk | Makro-F1 | Yangın duyarlılığı |
-|---|---|---|---|
-| SVM (RBF) | 0.752 | 0.707 | 0.78 |
-| Random Forest | 0.809 | 0.779 | 0.63 |
+Not: "yalnız yangın sınıfı duyarlılığı" ile "yangın var/yok duyarlılığı" (derin modellerde ≈ .95) farklı ölçülerdir, karıştırma.
 
-**Derin modeller (test, doğrulama eşiği, 3 seed ort.)**
+**Neredeyse aynı kareler kararı (2026-12-04):** bölme değiştirilmedi (Faz 1 ile kıyas için); `src.evaluate` tüm test ve temiz test (Hamming > 4, > 8) metriklerini ayrı raporlar → `results/clean_test.md`.
 
-| Model | Doğruluk | Makro-F1 | AFM duman duyarlılığı |
-|---|---|---|---|
-| Temel CNN | 0.798 | 0.690 | 0.723 |
-| MobileNetV3-L | 0.932 | 0.892 | 0.774 |
-| ResNet50 | 0.933 | 0.893 | 0.782 |
-
-FLAME ablation yapılmadı (yangın var/yok duyarlılığı ≈ 0,95). Yalnız yangın sınıfı duyarlılığı 0,72–0,75.
-
-## Faz 1 çıktıları
-- Rapor: `rapor/Faz1_Raporu.docx` ve `.pdf`; sunum: `rapor/Faz1_Sunum.pptx`
-- Veri analizi: `src/eda.py` → `results/eda/` (grafikler, `summary.json`)
-- AI For Mankind v1.0 (744 görüntü) indirildi; yalnızca duman, negatif örnek yok
-- Önemli bulgular: sınıf dengesizliği 7,67×; yangın kutularının %63'ü görüntünün %1'inden küçük; D-Fire'dan %23 yinelenen elendi; iki kaynak arasında parlaklık farkı
-
-## Dengesizlik kararı (2026-11-09)
-Eğitim çok etiketli yapıldı (yangın var/yok + duman var/yok, 4 sınıf türetilir). Dış veri (FLAME yangın görüntüleri) yalnızca ilk eğitimde yangın duyarlılığı zayıf çıkarsa, sadece eğitime eklenip ablation olarak raporlanacak. Kod 60 görüntülük alt kümeyle hata vermediği doğrulandı; gerçek eğitim henüz yapılmadı.
-
-## Neredeyse aynı kareler kararı (2026-12-04)
-Colab'da veri hazırlama Faz 1 bölmesini birebir üretti (10.875 / 1.920 / 3.824). Test'e phash Hamming uzaklığı ≤ 2 olan 1.412, ≤ 4 olan 2.367 train/val görüntüsü var (12.795'in %11 / %18,5'i). **Karar:** bölme değiştirilmedi (Faz 1 ile kıyas korunur); `src.evaluate` tüm test ile "temiz" test (Hamming > 4 ve > 8) metriklerini ayrı raporlar → `results/clean_test.md`. Fark, sızıntının etkisi olarak raporlanacak.
-
-## Sıradaki adımlar
-1. Faz 2 raporu/sunumunu oku (`python rapor/make_faz2.py` ile yeniden üretilir; python-docx, python-pptx gerekir).
-2. Hocanın şablonu/teslim tarihi gelirse uyarla.
-3. Not defteri, README ve yeni dosyaları GitHub'a gönder.
-
-## Bilinen sınırlılıklar ve notlar
-- "Yangın" sınıfı küçük (test 200, val 105); metrikleri oynak olabilir, makro-F1 ve sınıf başı duyarlılık esas alınacak.
-- Sadece birebir aynı hash elendi; çok benzer kareler kalmış olabilir (klasik ML'in %81'e ulaşması bunun bir işareti olabilir). Raporda sınırlılık olarak yazılacak.
-- D-Fire ağırlıklı yer kamerası görüntüsü; rapordaki "drone" vurgusu yumuşatılmalı.
-- AI For Mankind yalnızca duman içerir; bağımsız testte sadece duman var/yok metriği hesaplanacak.
-- Yangın sınıfı zayıf çıkarsa FLAME yangın görüntüleri yalnızca eğitime eklenip ablation olarak karşılaştırılabilir.
-- Rapor (`yangin_tespiti_on_rapor.*`) hâlâ eski 4 veri setli hâliyle duruyor; güncellenecek.
-
-## Nasıl çalıştırılır
+## Dosyalar ve çalıştırma
+- Faz 2: `rapor/Faz2_Raporu.docx/.pdf`, `rapor/Faz2_Sunum.pptx`; üretici `rapor/make_faz2.py` (python-docx, python-pptx gerekir; proje `.venv` içinde yok; `python -X utf8 rapor/make_faz2.py`). PDF, Word'den dışa aktarılıyor.
+- AFM: `data/AFM_v1/afm_v1.zip` aslında tar.gz; macOS `._*` dosyaları silinmeli (Colab hücresi bunu yapıyor).
+- Yerel kurulum:
 ```
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
@@ -81,3 +103,4 @@ py -3.12 -m venv .venv
 .venv\Scripts\python -m src.cache_images
 .venv\Scripts\python -m src.train --model mobilenetv3 --seed 0
 ```
+- Model ağırlıkları yalnızca Google Drive'da (`MyDrive/yangin_tespit/checkpoints`).

@@ -82,6 +82,32 @@ for m in MODELS:
                   f"{tr(b['smoke_recall'][0])} ± {tr(b['smoke_recall'][1])}", tr(b["fire_false_alarm"][0])])
 
 
+T_AFM_SEED = [["Model", "Tohum", "Duman eşiği", "AFM, eşik 0,5", "AFM, doğrulama eşiği"]]
+for m in MODELS:
+    for sd in range(3):
+        a, b = [next(r for r in afm["runs"] if r["model"] == m and r["seed"] == sd and r["threshold"] == t)
+                for t in ("0.5", "val")]
+        T_AFM_SEED.append([NAMES[m], str(sd), tr(b["thr"][1], 2), tr(a["smoke_recall"]), tr(b["smoke_recall"])])
+
+FA_MNV3 = 100 * (1 - np.mean(col("mobilenetv3", lambda t: t["recall"]["yok"])))
+
+T_LIT = [["Çalışma", "Veri", "Görev", "Bildirilen sonuç", "Bağımsız test"],
+         ["Shamsoshoara vd. [1]", "FLAME", "İkili sınıflandırma", "Test doğruluğu %76,23", "Farklı drone"],
+         ["Joshi vd. [2]", "FLAME (RGB)", "İkili sınıflandırma", "En iyi tekli model %77; oylama %91", "Farklı drone"],
+         ["Mamadaliev vd. [3]", "D-Fire (rastgele bölme)", "Nesne tespiti", "mAP@0,5 %79,4", "Yok"],
+         ["Kumar vd. [5]", "Corsican, FLAME, duman verisi", "Segmentasyon", "Duman IoU 0,759 (MobileNetV3)", "Yalnızca nitel"],
+         ["Bu çalışma", "D-Fire", "Dört sınıf", "Makro-F1 ≈ 0,89", "AFM (yalnız duman)"]]
+
+
+neg = load("afm_neg_eval.json")
+T_NEG = [["Model", "ROC-AUC", "AUC (yalnız gündüz)", "Yanlış alarm, 0,5", "Kesinlik, 0,5",
+          "Yanlış alarm, doğr. eşiği", "Kesinlik, doğr. eşiği"]]
+for m in MODELS:
+    a, b = neg["summary"][f"{m}|0.5"], neg["summary"][f"{m}|val"]
+    T_NEG.append([NAMES[m], tr(a["smoke_auc"][0]), tr(neg["daytime"]["smoke_auc"][m])]
+                 + [tr(x[k][0]) for x in (a, b) for k in ("smoke_false_alarm", "smoke_precision")])
+
+
 # ---------------- rapor ----------------
 doc = Document()
 sec = doc.sections[0]
@@ -161,17 +187,20 @@ p("Bu çalışmada açık alan görüntüleri dört sınıfa (yok, yangın, duma
   "var/yok ve duman var/yok olmak üzere çok etiketli olarak, üçer rastgele tohumla eğitilmiştir. "
   f"3.824 görüntülük testte MobileNetV3-Large {tr(np.mean(col('mobilenetv3', lambda t: t['macro_f1'])))}, "
   f"ResNet50 {tr(np.mean(col('resnet50', lambda t: t['macro_f1'])))} makro-F1 elde etmiştir; MobileNetV3-Large "
-  "yaklaşık 5,6 kat daha az parametreyle benzer başarı vermiştir. Eğitimde hiç kullanılmayan AI For Mankind "
-  "verisinde (744 dumanlı görüntü) duman duyarlılığı güçlü modellerde yaklaşık 0,96 düzeyinden 0,77–0,78 "
-  "düzeyine düşmüştür. Bu sonuç, aynı kaynaktan ayrılan test kümesinin sahadaki başarıyı olduğundan yüksek "
-  "gösterebileceğine işaret etmektedir.")
+  "D-Fire testinde yaklaşık 5,6 kat daha az parametreyle benzer başarı vermiştir. Eğitimde hiç kullanılmayan AI For Mankind "
+  "verisinde (744 dumanlı görüntü) duman duyarlılığı güçlü modellerde yaklaşık 0,96 düzeyinden, 0,5 eşiğinde "
+  "0,62 (MobileNetV3-Large) ve 0,76'ya (ResNet50), doğrulama eşiğinde 0,77 ve 0,78'e düşmüştür. Bu sonuç, aynı "
+  "kaynaktan ayrılan test kümesinin sahadaki başarıyı olduğundan yüksek "
+  "gösterebileceğine işaret etmektedir. Aynı kamera ağından alınan 750 dumansız kare eklendiğinde duman "
+  "ROC-AUC değeri ResNet50 için 0,86, MobileNetV3-Large için 0,78, temel CNN için 0,50 (rastgele düzeyi) "
+  "bulunmuştur.")
 p("Anahtar kelimeler: yangın tespiti, duman tespiti, transfer öğrenme, MobileNetV3, genelleme, Grad-CAM.",
   italic=True)
 
 h("1. Giriş")
 p("Orman yangınları ilk dakikalarda küçük bir alanda başlar ve bu aşamada fark edilirse daha kolay kontrol "
-  "altına alınır. Sabit kamera görüntülerinin otomatik izlenmesi, yangını duman evresinde yakalayabilecek bir "
-  "erken uyarı katmanı sağlayabilir. Bu çalışmada problem görüntü sınıflandırma olarak ele alınmış ve şu üç soru "
+  "altına alınır. Sabit kamera görüntülerinin otomatik izlenmesi bir uyarı katmanı sağlayabilir; ancak bu "
+  "çalışmada alarm süresi, yani yangının ne kadar erken fark edildiği ölçülmemiştir. Bu çalışmada problem görüntü sınıflandırma olarak ele alınmış ve şu üç soru "
   "sorulmuştur: (i) ön eğitimli derin ağlar klasik temel çizgiye ve sıfırdan eğitilen ağa göre ne kadar "
   "üstündür; (ii) hafif bir ağ büyük bir ağın başarısına yaklaşabilir mi; (iii) modeller eğitimde görülmeyen bir "
   "kaynağa ne ölçüde geneller?")
@@ -184,14 +213,26 @@ p("FLAME veri setinde Xception ile ikili sınıflandırmada eğitim doğruluğu 
   "için hafif mimarilerin daha büyük ağlara yakın segmentasyon başarısı verebildiğini göstermiştir [5]. Toulouse "
   "vd. piksel düzeyinde etiketli Corsican veri setini sunmuştur [6]. Bu çalışmaların görevleri (tespit, "
   "segmentasyon, ikili sınıflandırma) ve verileri farklı olduğundan sayısal sonuçları buradaki dört sınıflı "
-  "sonuçlarla doğrudan karşılaştırılamaz.")
+  "sonuçlarla doğrudan karşılaştırılamaz. Dağılım dışı veride sinir ağlarının güven skorlarının davranışı için "
+  "Hendrycks ve Gimpel [13] en büyük softmax olasılığına dayanan bir temel yöntem önermiştir; bu çalışmada "
+  "dağılım dışı örnek tespiti yapılmamış, yalnızca farklı bir kaynakta başarım ölçülmüştür.")
 
 h("3. Gereç ve Yöntem")
 h("3.1. Veri setleri", 2)
-p("Ana veri seti D-Fire'dır [7]. Algısal özeti (perceptual hash) birebir aynı olan görüntüler elendiğinde 21.527 "
-  "görüntüden 16.619'u kalmıştır. D-Fire'ın test bölmesi korunmuş, eğitim bölmesinden sınıf oranları gözetilerek "
-  "%15 doğrulama kümesi ayrılmıştır. Görüntü etiketleri kutu etiketlerinden türetilmiştir. Bağımsız test için AI "
-  "For Mankind / HPWREN sürüm 1.0 (AFM; 744 görüntü, hepsi dumanlı) kullanılmıştır [8].")
+p("Ana veri seti D-Fire'dır [7]. Algısal özeti (perceptual hash) aynı olan görüntülerden yalnızca biri tutulmuş, "
+  "21.527 görüntüden 16.619'u kalmıştır; dosyaların bayt veya piksel düzeyinde aynı olduğu ayrıca "
+  "doğrulanmamıştır. Aynı özet hem eğitimde hem testte varsa test kopyası korunmuştur. Eleme test bölmesinin "
+  "kendi içindeki yinelemeleri de kapsadığından test 4.306 görüntüden 3.824'e inmiştir (482 görüntü); bu nedenle "
+  "sonuçlar orijinal D-Fire testindeki sonuçlarla birebir karşılaştırılamaz. Görüntüler orijinal train/test "
+  "ayrımında kalmış, eğitim bölmesinden sınıf oranları gözetilerek rastgele %15 doğrulama kümesi ayrılmıştır. "
+  "Görüntü etiketleri kutu etiketlerinden türetilmiştir. Bağımsız test için AI For Mankind / HPWREN sürüm 1.0 "
+  "(AFM; 744 görüntü, hepsi dumanlı) kullanılmıştır [8].")
+p("AFM dumansız görüntü içermediğinden HPWREN Fire Ignition Library (FIgLib) [14] arşivinden negatif örnek "
+  "alınmıştır: rastgele seçilen 150 renkli kamera dizisinin her birinden, dumanın ilk göründüğü andan en az 10 "
+  "dakika önceki 5 kare (toplam 750). Bu karelerin dumansız olduğu arşivin zaman etiketine dayanmaktadır; tek "
+  "tek elle doğrulanmamıştır. Data courtesy of HPWREN, University of California San Diego "
+  "(https://www.hpwren.ucsd.edu/), CC BY-NC 4.0. HPWREN data are not intended to be used as a decision-making "
+  "tool, or as a replacement for such tools.")
 table([["Bölme", "yok", "yangın", "duman", "ikisi", "Toplam"],
        ["Eğitim", "4.420", "594", "2.947", "2.914", "10.875"],
        ["Doğrulama", "780", "105", "520", "515", "1.920"],
@@ -216,15 +257,16 @@ p("Ana ölçüt dört sınıflı makro-F1'dir. Ayrıca doğruluk, sınıf başı
   "verilir. ± değerleri üç tohumun standart sapmasıdır. Klasik modeller tek kez çalıştırılmıştır. Model "
   "kararlarının görsel incelemesi için Grad-CAM [12] kullanılmıştır. Çıkarım süresi tek görüntülük yığınla aynı "
   "ortamda ölçülmüştür.")
-p("Yalnızca birebir aynı özetli görüntüler elendiği için test kümesindeki bazı görüntülerin eğitimde veya "
-  "doğrulamada çok benzerleri bulunmaktadır. Bunun etkisini ölçmek için, özet Hamming uzaklığı 4 (veya 8) ve "
+p("Yalnızca aynı özetli görüntüler elendiği için test kümesindeki 3.824 görüntünün 1.447'sinin (%38) eğitim veya "
+  "doğrulamada özet Hamming uzaklığı 4 ve altında olan bir komşusu vardır (8 ve altında: 1.834). Faz 1'deki "
+  "“sızıntısız” nitelemesi bu nedenle fazla güçlüdür. Bunun etkisini ölçmek için, özet Hamming uzaklığı 4 (veya 8) ve "
   "altında benzeri olan test görüntüleri çıkarılarak metrikler yeniden hesaplanmıştır; modeller yeniden "
   "eğitilmemiştir.")
 
 h("4. Bulgular")
 h("4.1. Genel karşılaştırma", 2)
 table(T_MAIN, "Test kümesi sonuçları (n = 3.824)")
-p("Ön eğitimli iki ağ diğer yöntemlerden belirgin biçimde üstündür ve birbirine çok yakındır. Sıfırdan eğitilen "
+p("Ön eğitimli iki ağ diğer yöntemlerden belirgin biçimde üstündür ve D-Fire testinde birbirine çok yakındır. Sıfırdan eğitilen "
   "temel CNN, makro-F1'de Random Forest'ın gerisinde kalmıştır. Temel CNN'in eğitim kaybı ve doğrulama makro-F1'i "
   "20. epoch'ta hâlâ iyileşmekteydi (Şekil 2); daha uzun eğitimle sonucun değişip değişmeyeceği sınanmamıştır.")
 h("4.2. Sınıf bazında sonuçlar", 2)
@@ -252,42 +294,74 @@ p("Güçlü modellerde doğruluk yaklaşık 0,5–1,5 puan, makro-F1 yaklaşık 
   "sızıntıya bağlanamaz.")
 h("4.5. Bağımsız veriyle genelleme", 2)
 table(T_AFM, "AFM (n = 744) üzerinde duman duyarlılığı")
-p("Tüm modellerde duman duyarlılığı bağımsız kaynakta düşmüştür. Doğrulama eşiği, 0,5'e göre AFM duyarlılığını "
-  "özellikle temel CNN ve MobileNetV3'te artırmıştır. Yangın alarmı neredeyse sıfırdır. AFM'de dumansız görüntü "
-  "bulunmadığından duman için yanlış alarm oranı bu veriyle ölçülememektedir.")
+p("Tüm modellerde duman duyarlılığı bağımsız kaynakta düşmüştür. İki güçlü ağın D-Fire'daki yakınlığı AFM'de "
+  "aynı açıklıkta değildir: 0,5 eşiğinde ResNet50 (0,762 ± 0,077) MobileNetV3'ten (0,617 ± 0,041) belirgin "
+  "biçimde yüksektir; doğrulama eşiğinde ortalamalar yaklaşır (0,782 ve 0,774). Bu yakınlık MobileNetV3'te iki "
+  "tohumda çok düşük seçilen duman eşiklerine (0,15 ve 0,10) dayanmaktadır (Tablo 8). Yangın alarmı neredeyse "
+  "sıfırdır. Düşük eşiğin bedeli aşağıda dumansız karelerle ölçülmüştür.")
+table(T_AFM_SEED, "AFM duman duyarlılığı, tohum bazında")
+p("Tablo 9'da AFM kareleri pozitif, FIgLib kareleri negatif kabul edilmiştir. ResNet50 sıralama başarımında "
+  "(AUC) öndedir. MobileNetV3'te doğrulama eşiği duyarlılığı yükseltirken dumansız karelerde yanlış alarmı "
+  "yaklaşık %21'den %39'a çıkarmıştır; yani Tablo 7'deki iyileşme bedelsiz değildir. Temel CNN'in AUC değeri "
+  "0,50'dir: bu veride dumanlı ve dumansız kareleri ayıramamaktadır, dolayısıyla AFM'deki duyarlılığı tek başına "
+  "bir başarı göstergesi değildir. Kesinlik 744 pozitif / 750 negatif oranına aittir; sahada dumanlı kareler çok "
+  "daha seyrek olacağından kesinlik çok daha düşük olur. Negatiflerin yaklaşık %10'u gece karesidir (AFM'de "
+  "gece yoktur); bunlar çıkarıldığında AUC değerleri az değişmiştir. İki küme farklı dizilerden, yıllardan ve "
+  "çözünürlüklerden geldiği için AUC bu farklardan da etkilenebilir.")
+table(T_NEG, "Dumansız HPWREN kareleriyle duman ölçütleri (744 pozitif, 750 negatif; üç tohum ortalaması)")
 h("4.6. Grad-CAM ve hata incelemesi", 2)
 figure(FIG / "gradcam_mobilenetv3_seed0.png",
        "MobileNetV3 (tohum 0) için Grad-CAM; örnekler en emin doğru ve yanlış tahminlerden seçilmiştir", 12.5)
-p("Doğru tahminlerde ısı haritası çoğunlukla alev veya duman bölgesinde yoğunlaşmaktadır. Gösterilen yanlış "
+p("Gösterilen doğru tahminlerde ısı haritası çoğunlukla alev veya duman bölgesinde yoğunlaşmaktadır. Her harita "
+  "kendi en büyük değerine göre ölçeklendiğinden, sınıf olasılığı sıfıra yakın olsa bile kırmızı bir bölge "
+  "görünür; kaçırılan örneklerdeki haritalar bu nedenle ihtiyatla yorumlanmalıdır. Gösterilen yanlış "
   "alarmlardan biri süs ışıklarının yangın sanılmasıdır. “Yanlış alarm” görünen bazı örneklerde alev veya duman "
   "gözle seçilebilmektedir; bu, etiket gürültüsüne işaret eder. Kaçırılan örnekler arasında uzak ya da gökyüzüyle "
-  "karışan duman sütunları ve alaca karanlık sahneleri vardır; bunlarda modelin dikkati çoğu kez ilgisiz "
-  "bölgelere kaymıştır. Bu inceleme az sayıda, bilerek seçilmiş örneğe dayanır ve nicel bir sonuç değildir.")
+  "karışan duman sütunları ve alaca karanlık sahneleri vardır. Bu inceleme az sayıda, bilerek seçilmiş örneğe dayanır ve nicel bir sonuç değildir.")
 
 h("5. Tartışma")
 p("Ön eğitimli ağlar ile diğer yöntemler arasındaki büyük fark, transfer öğrenmenin bu veri boyutunda önemli "
   "olduğunu düşündürmektedir; ancak temel CNN'in mimarisi de farklı olduğundan farkın tamamı ön eğitime "
   "atfedilemez. MobileNetV3-Large, ResNet50 ile benzer başarıyı daha az parametre ve daha kısa çıkarım süresiyle "
-  "sağladığı için kısıtlı cihazlar açısından önerilen modeldir. Süreler Colab T4 GPU'sunda ölçülmüştür; gerçek bir "
-  "drone veya uç cihaz üzerindeki hız ayrıca sınanmalıdır.")
+  "sağladığı için kısıtlı cihazlar açısından bir adaydır; ancak bağımsız testte sabit eşikte ResNet50'nin "
+  "gerisinde kalmıştır (AUC 0,78 ve 0,86). Süreler yalnızca Colab T4 GPU'sunda ölçülmüştür; drone veya uç cihaz üzerindeki hız "
+  "sınanmamıştır.")
+p("Dumansız HPWREN karelerindeki yanlış alarm oranları (Tablo 9) D-Fire testindekinden çok yüksektir; bu "
+  "haliyle hiçbir model insan denetimi olmadan alarm sistemi olarak kullanılamaz.")
+p(f"MobileNetV3-Large, D-Fire testinde alevsiz ve dumansız görüntülerin yaklaşık %{tr(FA_MNV3, 1)}'sında alarm "
+  "vermiştir. Varsayımsal olarak dakikada bir kare işleyen tek bir kamera günde 1.440 kare üretir; oran aynen "
+  "korunsaydı bu, günde yaklaşık 50 yanlış alarm demek olurdu. Sahadaki kareler birbirine bağımlı ve dağılımı "
+  "farklı olacağından bu bir tahmin değil, ölçek göstergesidir.")
 p("Bağımsız testteki düşüş çalışmanın en önemli bulgusudur. Olası nedenler arasında AFM'deki uzak ve küçük duman "
   "(medyan kutu alanı %1,65), iki kaynak arasındaki parlaklık ve kamera açısı farkı ve 224×224 boyutlandırmada "
   "ayrıntı kaybı sayılabilir. Bu nedenler ayrı deneylerle sınanmamıştır.")
-p("Faz 1'de, yalnız yangın görüntülerinin azlığı nedeniyle gerekirse FLAME yangın görüntülerinin eğitime "
-  "eklenmesi planlanmıştı. Yangın var/yok duyarlılığı yaklaşık 0,95 çıktığı için bu ek deney yapılmamıştır. Yalnız "
-  "yangın sınıfındaki karışıklık ise açık bir iyileştirme alanıdır.")
+p("Faz 1'de, yangın duyarlılığı zayıf kalırsa FLAME yangın görüntülerinin eğitime eklenmesi planlanmıştı. "
+  "Güçlü modellerde yangın var/yok duyarlılığı yaklaşık 0,95 olduğu için bu ek deney yapılmamıştır. Buna karşılık "
+  "yalnız yangın sınıfının duyarlılığı 0,72–0,75'te kalmıştır; hataların bir bölümü bu görüntülere ayrıca duman "
+  "denmesidir ve bu sınıf açık bir iyileştirme alanıdır. Faz 1'de planlanan 320–384 piksel giriş çözünürlüğü "
+  "deneyi de yapılmamıştır.")
+p("Literatürdeki çalışmaların görev, veri ve ölçütleri farklı olduğundan Tablo 10 bir sıralama değildir. Ortak "
+  "gözlem, farklı kamera veya kaynaktan gelen testte başarımın daha düşük olabildiğidir; FLAME'deki farklı drone "
+  "testi [1, 2] ve buradaki AFM sonucu bu yöndedir.")
+table(T_LIT, "İlgili çalışmalarla bağlam (doğrudan karşılaştırılamaz)")
 h("5.1. Sınırlılıklar", 2)
 bullets(["Yalnız yangın sınıfı küçüktür (testte 200 görüntü).",
-         "Sahne kimliği olmadığı için sahne düzeyinde bölme yapılamamıştır.",
+         "Sahne kimliği olmadığı için sahne düzeyinde bölme yapılamamıştır; benzer kareler bölmeler arasında kalmıştır.",
+         "Doğrulama kümesi eğitimden rastgele ayrıldığı için benzer kareler içerebilir; epoch ve eşik seçimi "
+         "bundan etkilenmiş olabilir.",
+         "Giriş çözünürlüğü yalnızca 224×224 olarak denenmiştir.",
+         "Alarm süresi ve uç cihaz hızı ölçülmemiştir.",
          "Etiketlerde gürültü gözlenmiştir.",
-         "Bağımsız test yalnızca duman duyarlılığını ölçebilmektedir.",
+         "Bağımsız test yalnızca duman çıktısını ölçebilmektedir; negatifler ayrı bir arşivden seçilmiş ve elle "
+         "doğrulanmamıştır.",
+         "D-Fire'ın kaynakları arasında HPWREN de vardır; eğitim verisiyle benzerlik taraması henüz yapılmamıştır.",
          "D-Fire ağırlıklı olarak yer kamerası görüntülerinden oluşur; sonuçlar drone görüntülerine "
          "doğrudan genellenemez.",
          "Hiperparametre araması yapılmamış ve yalnızca üç tohum kullanılmıştır."])
 
 h("6. Sonuç")
 p("D-Fire üzerinde ön eğitimli MobileNetV3-Large ve ResNet50 yaklaşık 0,89 makro-F1 ile en iyi sonuçları "
-  "vermiştir. Hafif model, büyük modele denk başarı sağlamıştır. Buna karşın bağımsız kaynakta duman duyarlılığının "
+  "vermiştir. Hafif model D-Fire testinde büyük modele yakın başarı sağlamıştır. Buna karşın bağımsız kaynakta duman duyarlılığının "
   "belirgin biçimde düşmesi, sistem sahaya alınmadan önce hedef kameralardan toplanan veriyle (dumansız örnekler "
   "dahil) sınanması gerektiğini göstermektedir. Gelecek çalışmalar için daha yüksek giriş çözünürlüğü, farklı "
   "kaynaklardan eğitim verisi, bulut ve sis gibi zor negatifler ve nesne tespiti yaklaşımı önerilir.")
@@ -306,6 +380,8 @@ for ref in [
     "[10] He, K., Zhang, X., Ren, S., & Sun, J. (2016). Deep residual learning for image recognition. CVPR, 770–778.",
     "[11] Howard, A., Sandler, M., Chu, G., Chen, L.-C., Chen, B., Tan, M., et al. (2019). Searching for MobileNetV3. ICCV, 1314–1324.",
     "[12] Selvaraju, R. R., Cogswell, M., Das, A., Vedantam, R., Parikh, D., & Batra, D. (2017). Grad-CAM: Visual explanations from deep networks via gradient-based localization. ICCV, 618–626.",
+    "[13] Hendrycks, D., & Gimpel, K. (2017). A baseline for detecting misclassified and out-of-distribution examples in neural networks. ICLR. https://arxiv.org/abs/1610.02136",
+    "[14] Dewangan, A., et al. (2022). FIgLib & SmokeyNet: Dataset and deep learning model for real-time wildland fire smoke detection. Remote Sensing, 14(4), 1007.",
 ]:
     p(ref, WD_ALIGN_PARAGRAPH.LEFT, size=9.5)
 doc.save(OUT / "Faz2_Raporu.docx")
@@ -404,7 +480,7 @@ text(s, ["D-Fire: 16.619 görüntü (eğitim 10.875 · doğrulama 1.920 · test 
          "20 epoch, 3 tohum; eşikler doğrulama kümesinde seçildi"], 457200, 1280000, 8229600, 3200000, 20)
 s = slide("Ana sonuçlar (D-Fire test)")
 stable(s, T_MAIN, 1250000, 13, [2, 2, 2, 1.4, 1.4])
-text(s, ["MobileNetV3 ≈ ResNet50; yaklaşık 5,6 kat daha az parametre"], 457200, 3950000, 8229600, 500000, 18)
+text(s, ["D-Fire testinde MobileNetV3 ≈ ResNet50; yaklaşık 5,6 kat daha az parametre"], 457200, 3950000, 8229600, 500000, 18)
 s = slide("En zor sınıf: yalnız yangın")
 picture(s, FIG / "confusion_matrices.png", 1150000, 2700000)
 text(s, ["Güçlü modeller yalnız yangın görüntülerinin ~%20'sine “ikisi” diyor.",
@@ -415,22 +491,29 @@ picture(s, FIG / "training_curves.png", 1150000, 2900000)
 text(s, ["Temel CNN 20. epoch'ta hâlâ iyileşiyordu."], 457200, 4200000, 8229600, 450000, 15)
 s = slide("Benzer karelerin etkisi")
 stable(s, [T_CLEAN[0]] + [r for r in T_CLEAN[1:] if "> 8" not in r[1]], 1250000, 13, [2, 2.4, 1, 2, 2])
-text(s, ["Güçlü modellerde makro-F1 ~2 puan düşüyor; genel tablo değişmiyor."],
+text(s, ["Testin %38'inin train/val'de benzeri var. Güçlü modellerde makro-F1 ~2–3 puan düşüyor."],
      457200, 3700000, 8229600, 500000, 16)
 s = slide("Bağımsız test: başarı düşüyor")
 stable(s, T_AFM, 1250000, 12, [2, 2, 2, 2, 1.6])
-text(s, ["Duman duyarlılığı güçlü modellerde ~0,96 → ~0,78",
-         "AFM'de dumansız görüntü yok: duman yanlış alarmı ölçülemiyor"], 457200, 2900000, 8229600, 1100000, 18)
+text(s, ["D-Fire ~0,96 → AFM (MNv3 / ResNet50): eşik 0,5'te 0,62 / 0,76; val eşiğinde 0,77 / 0,78",
+         "Düşen duyarlılığın yanında yanlış alarm da önemli (sonraki slayt)"], 457200, 2900000, 8229600, 1100000, 18)
+s = slide("Dumansız karelerle test (HPWREN)")
+stable(s, T_NEG, 1250000, 12, [2, 1.2, 1.5, 1.4, 1.3, 1.6, 1.5])
+text(s, ["744 dumanlı (AFM) + 750 tutuşma öncesi kare",
+         "AUC: ResNet50 0,86 · MobileNetV3 0,78 · temel CNN 0,50 (rastgele)",
+         "Yanlış alarm yüksek: insan denetimi olmadan kullanılamaz",
+         "Veri: HPWREN, UC San Diego (CC BY-NC 4.0)"], 457200, 2900000, 8229600, 1900000, 17)
 s = slide("Model nereye bakıyor? (Grad-CAM)")
 picture(s, FIG / "gradcam_mobilenetv3_seed0.png", 1050000, 3800000, 457200, 3600000)
-text(s, ["Doğru tahminlerde odak çoğunlukla alev veya dumanda",
+text(s, ["Doğru örneklerde odak çoğunlukla alev veya dumanda",
          "Süs ışıkları yangın sanılabiliyor",
          "Uzak / gökyüzüyle karışan duman kaçabiliyor",
-         "Bazı etiketler hatalı görünüyor"], 4450000, 1400000, 4200000, 3000000, 17)
+         "Bazı etiketler hatalı görünüyor",
+         "Olasılık ≈ 0 olsa da harita kırmızı bölge gösterir"], 4450000, 1400000, 4200000, 3000000, 17)
 s = slide("Sonuç ve sınırlılıklar")
-text(s, ["Öneri: MobileNetV3-Large",
+text(s, ["Hafif aday: MobileNetV3-Large; bağımsız testte ResNet50 daha iyi (AUC 0,86 / 0,78)",
          "Aynı kaynaktan test, saha başarısını fazla gösterebilir",
-         "Sınırlılıklar: küçük yangın sınıfı, etiket gürültüsü, sahne düzeyinde bölme yok, 3 tohum",
+         "Sınırlılıklar: küçük yangın sınıfı, etiket gürültüsü, sahne düzeyinde bölme yok, 3 tohum, yalnız 224 px",
          "Sonraki adım: yüksek çözünürlük, çok kaynaklı eğitim, bulut/sis negatifleri, nesne tespiti"],
      457200, 1280000, 8229600, 3200000, 20)
 cover(ref_prs.slides[12], ["Teşekkürler", "Kod ve raporlar: github.com/NursimaErkoc/yangin_tespit"])
