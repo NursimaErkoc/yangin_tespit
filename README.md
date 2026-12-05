@@ -127,7 +127,8 @@ Sürüm 1.0 (744 görüntü, Pascal VOC) kullanılıyor.
 ```
 mkdir data\AFM_v1
 .venv\Scripts\gdown 1sEB77bfp2yMkgsSW9703vwDHol_cK6D5 -O data\AFM_v1\afm_v1.zip
-.venv\Scripts\python -c "import zipfile; zipfile.ZipFile('data/AFM_v1/afm_v1.zip').extractall('data/AFM_v1/extracted')"
+# dosyanın adı .zip ama içeriği tar.gz
+.venv\Scripts\python -c "import tarfile; tarfile.open('data/AFM_v1/afm_v1.zip').extractall('data/AFM_v1/extracted', filter='data')"
 .venv\Scripts\python -m src.eda_afm
 ```
 

@@ -1,6 +1,6 @@
 # Proje Durumu
 
-*Son güncelleme: 2026-12-02*
+*Son güncelleme: 2026-12-05*
 
 **Proje:** D-Fire üzerinde 4 sınıflı (yok / yangın / duman / ikisi) görüntü sınıflandırma. AI For Mankind bağımsız duman testi için kullanılacak.
 **Kararlar:** FLAME ve Corsican projeden çıkarıldı. Görev sınıflandırma; YOLO isteğe bağlı ve en sonda.
@@ -14,9 +14,9 @@
 | 2b | Veri analizi (EDA, grafikler) — Faz 1 şartı | ✅ Bitti (`results/eda/`) |
 | 2c | Faz 1 raporu ve sunumu | ✅ Hazır (`rapor/`) |
 | 3 | Klasik ML baseline (HSV+LBP, SVM/RF) | ✅ Bitti |
-| 4 | Derin öğrenme eğitimi (CNN, ResNet50, MobileNetV3) | 🟡 Kod hazır (AMP eklendi), Colab not defteri hazır, eğitim bekliyor |
-| 5 | Değerlendirme (eşik, Grad-CAM, AI For Mankind testi) | 🟡 Betikler yazıldı (`evaluate`, `gradcam`, `eval_afm`), sonuç bekliyor |
-| 6 | Rapor güncellemesi (md/pdf/docx) | ⬜ Başlamadı |
+| 4 | Derin öğrenme eğitimi (CNN, ResNet50, MobileNetV3) | ✅ Bitti (3 model × 3 seed, Colab) |
+| 5 | Değerlendirme (eşik, Grad-CAM, AI For Mankind testi) | ✅ Bitti (`results/`) |
+| 6 | Faz 2 raporu ve sunumu | 🟡 Taslak hazır (`rapor/Faz2_*`), öğrenci kontrolü bekliyor |
 
 ## Sonuçlar
 
@@ -37,7 +37,15 @@
 | SVM (RBF) | 0.752 | 0.707 | 0.78 |
 | Random Forest | 0.809 | 0.779 | 0.63 |
 
-**Derin modeller:** henüz gerçek sonuç yok. Küçük veriyle 1 epoch hızlı test geçti (parametre: CNN 1,2M, MobileNetV3 4,2M, ResNet50 23,5M).
+**Derin modeller (test, doğrulama eşiği, 3 seed ort.)**
+
+| Model | Doğruluk | Makro-F1 | AFM duman duyarlılığı |
+|---|---|---|---|
+| Temel CNN | 0.798 | 0.690 | 0.723 |
+| MobileNetV3-L | 0.932 | 0.892 | 0.774 |
+| ResNet50 | 0.933 | 0.893 | 0.782 |
+
+FLAME ablation yapılmadı (yangın var/yok duyarlılığı ≈ 0,95). Yalnız yangın sınıfı duyarlılığı 0,72–0,75.
 
 ## Faz 1 çıktıları
 - Rapor: `rapor/Faz1_Raporu.docx` ve `.pdf`; sunum: `rapor/Faz1_Sunum.pptx`
@@ -48,14 +56,13 @@
 ## Dengesizlik kararı (2026-11-09)
 Eğitim çok etiketli yapıldı (yangın var/yok + duman var/yok, 4 sınıf türetilir). Dış veri (FLAME yangın görüntüleri) yalnızca ilk eğitimde yangın duyarlılığı zayıf çıkarsa, sadece eğitime eklenip ablation olarak raporlanacak. Kod 60 görüntülük alt kümeyle hata vermediği doğrulandı; gerçek eğitim henüz yapılmadı.
 
-## Sıradaki adımlar (2026-12-02 planı)
-Eğitim Colab'da (T4) yapılacak: `notebooks/colab_egitim.ipynb`. (Yerel RTX 5070'te Akıllı Uygulama Denetimi PyTorch DLL'lerini engelliyor.)
-1. D-Fire zip'ini Drive'a `MyDrive/yangin_tespit/D-Fire.zip` olarak yükle (AFM'yi not defteri indirir).
-2. `python -m src.prepare_data --dfire_dir data/D-Fire` (göreli yollar + neredeyse-aynı kare ölçümü), `python -m src.cache_images`.
-3. Klasik baseline'ı yeni makinede tekrar çalıştırıp eski sonuçla karşılaştır (tekrarlanabilirlik).
-4. Colab not defteri (veya yerelde `run_all.ps1`) → 3 model × 3 seed + `src.evaluate` + `src.gradcam` + `src.eval_afm`.
-5. Yangın duyarlılığı zayıfsa FLAME ablation (koşullu); zamana göre YOLOv8n (isteğe bağlı).
-6. Rapor ve sunumu (Faz 2) sonuçlarla güncelle.
+## Neredeyse aynı kareler kararı (2026-12-04)
+Colab'da veri hazırlama Faz 1 bölmesini birebir üretti (10.875 / 1.920 / 3.824). Test'e phash Hamming uzaklığı ≤ 2 olan 1.412, ≤ 4 olan 2.367 train/val görüntüsü var (12.795'in %11 / %18,5'i). **Karar:** bölme değiştirilmedi (Faz 1 ile kıyas korunur); `src.evaluate` tüm test ile "temiz" test (Hamming > 4 ve > 8) metriklerini ayrı raporlar → `results/clean_test.md`. Fark, sızıntının etkisi olarak raporlanacak.
+
+## Sıradaki adımlar
+1. Faz 2 raporu/sunumunu oku (`python rapor/make_faz2.py` ile yeniden üretilir; python-docx, python-pptx gerekir).
+2. Hocanın şablonu/teslim tarihi gelirse uyarla.
+3. Not defteri, README ve yeni dosyaları GitHub'a gönder.
 
 ## Bilinen sınırlılıklar ve notlar
 - "Yangın" sınıfı küçük (test 200, val 105); metrikleri oynak olabilir, makro-F1 ve sınıf başı duyarlılık esas alınacak.
