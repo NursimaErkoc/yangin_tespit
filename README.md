@@ -1,6 +1,6 @@
 # Derin Öğrenme Tabanlı Orman Yangını ve Duman Tespiti
 
-Uygulamalı Yapay Zeka Dersi — Dönem Projesi | Nursima Erkoç
+Uygulamalı Yapay Zeka Dersi — Dönem Projesi
 
 Anlık ilerleme için bkz. [DURUM.md](DURUM.md). Bu dosya projenin **ne yapmak istediğimi, neyi neden seçtiğimizi ve planı** anlatır.
 
@@ -34,7 +34,7 @@ Her görüntü şu 4 sınıftan birine atanır:
 
 ## Öneri raporuyla fark
 
-Öneri aşamasında teslim edilen rapor (`yangin_tespiti_on_rapor.pdf`, `.md`) dört veri seti (D-Fire, FLAME, Corsican, AI For Mankind) içerir. Faz 1'de FLAME ve Corsican kapsam dışı bırakıldı (duman etiketi yok ve alan farkı nedeniyle dört sınıflı etiket şemasıyla uyumsuz). Güncel kapsam yukarıdaki "Kesinleşen kararlar" tablosundadır; Faz 1 çıktıları `rapor/` klasöründedir.
+Öneri aşamasında teslim edilen rapor dört veri seti (D-Fire, FLAME, Corsican, AI For Mankind) içerir. Faz 1'de FLAME ve Corsican kapsam dışı bırakıldı (duman etiketi yok ve alan farkı nedeniyle dört sınıflı etiket şemasıyla uyumsuz). Güncel kapsam yukarıdaki "Kesinleşen kararlar" tablosundadır; Faz 1 çıktıları `rapor/` klasöründedir.
 
 ## 3. Yöntem
 

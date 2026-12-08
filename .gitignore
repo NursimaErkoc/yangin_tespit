@@ -8,3 +8,11 @@ __pycache__/
 *.pth
 .venv/
 !results/*_test_logits.pt
+
+# kişisel bilgi içeren ya da yalnızca yerelde kalacak dosyalar
+teslim/
+rapor/kisisel.json
+faz2.zip
+yangin_tespiti_on_rapor.*
+yangin_tespiti_ön_rapor.docx
+yangin_tespit/
